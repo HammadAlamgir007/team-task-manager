@@ -4,6 +4,7 @@ import { tasksApi } from '../api/tasks';
 import { teamsApi } from '../api/teams';
 import { useAuth } from '../context/AuthContext';
 import Spinner from '../components/ui/Spinner';
+import { isAfter, isBefore, addDays, format, parseISO } from 'date-fns';
 
 const STATUS_COLORS = {
   todo:        'bg-gray-100 text-gray-700',
@@ -19,15 +20,25 @@ const PRIORITY_COLORS = {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const [teams, setTeams]     = useState([]);
-  const [tasks, setTasks]     = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [teams, setTeams]               = useState([]);
+  const [tasks, setTasks]               = useState([]);
+  const [loading, setLoading]           = useState(true);
+  const [dueSoonTasks, setDueSoonTasks] = useState([]);
 
   useEffect(() => {
     Promise.all([teamsApi.list(), tasksApi.list({})])
       .then(([tr, tkr]) => {
         setTeams(tr.data.teams);
         setTasks(tkr.data.tasks);
+
+        // Bonus: due date reminders — tasks due within 2 days, not done
+        const now = new Date();
+        const soon = tkr.data.tasks.filter((t) => {
+          if (!t.due_date || t.status === 'done') return false;
+          const due = parseISO(t.due_date);
+          return isBefore(due, addDays(now, 2)) && isAfter(due, now);
+        });
+        setDueSoonTasks(soon);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -53,6 +64,27 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-bold text-gray-900">Good to see you, {user.name.split(' ')[0]} 👋</h1>
         <p className="mt-1 text-sm text-gray-500">Here's what's happening across your teams.</p>
       </div>
+
+      {/* Bonus: Due-date reminder banner */}
+      {dueSoonTasks.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 text-lg">⏰</span>
+            <div>
+              <p className="text-sm font-semibold text-amber-800">
+                {dueSoonTasks.length} task{dueSoonTasks.length > 1 ? 's' : ''} due within 48 hours
+              </p>
+              <ul className="mt-1 space-y-0.5">
+                {dueSoonTasks.map((t) => (
+                  <li key={t.id} className="text-sm text-amber-700">
+                    • <strong>{t.title}</strong> — due {format(parseISO(t.due_date), 'MMM d')} ({t.team_name})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
