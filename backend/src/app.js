@@ -19,6 +19,7 @@ const isProduction = process.env.NODE_ENV === 'production';
 
 // ── Security headers ───────────────────────────────────────────────────────
 app.use(helmet());
+app.set('trust proxy', 1); // Trust Azure App Service load balancer for secure cookies
 
 // ── CORS — allow the React frontend with credentials ───────────────────────
 app.use(
